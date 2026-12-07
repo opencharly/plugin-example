@@ -28,7 +28,8 @@ func NewProvider() pb.ProviderServer { return &provider{} }
 // NewMeta ships the plugin's capabilities + its self-contained CUE schema via
 // sdk.NewMeta → BuildCapabilities (compiled standalone, failing loudly if broken/empty).
 func NewMeta() pb.PluginMetaServer {
-	return sdk.NewMeta([]sdk.ProvidedCapability{{Class: "verb", Word: "exampleprobe", InputDef: "#ExampleprobeInput"}},
+	return sdk.NewMeta(
+		[]sdk.ProvidedCapability{{Class: "verb", Word: "exampleprobe", InputDef: "#ExampleprobeInput"}},
 		schemaFS)
 }
 
