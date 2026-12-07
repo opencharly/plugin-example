@@ -11,3 +11,33 @@
 discover:
     - path: candy
       recursive: true
+
+# ---------------------------------------------------------------------------
+# THE BED for the exampleprobe verb.
+#
+# A `kind:local` TEMPLATE installs nothing and carries no plan; the deploy that
+# composes it is `disposable: true`, so `charly check run` may create and remove
+# it. The step is the plugin candy's own acceptance check, run on the host
+# through `${CHARLY_BIN}` — the ACTIVE binary, stamped by the check runtime's
+# var resolver — so the run measures the binary under test, never a stale
+# install from PATH.
+# ---------------------------------------------------------------------------
+plugin-example-bed-base:
+    local:
+        description: |-
+            Minimal kind:local template for the exampleprobe bed: installs nothing and
+            carries no plan; the check lives on the deploy that composes it.
+        candy: []
+check-plugin-example-verb:
+    local:
+        from: plugin-example-bed-base
+        host: local
+        disposable: true
+        lifecycle: test
+        plan:
+            - check: the exampleprobe verb dispatches through the provider registry and passes
+              id: exampleprobe-passes
+              context: [runtime]
+              timeout: 120s
+              exampleprobe:
+                marker: exampleprobe-marker-ok
