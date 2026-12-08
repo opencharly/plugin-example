@@ -53,3 +53,5 @@ Then author the verb in a plan:
   [opencharly/opencharly#291](https://github.com/opencharly/opencharly/issues/291).
 - `/charly-internals:plugin` — the plugin/provider model.
 - [`opencharly/charly`](https://github.com/opencharly/charly) — the charly CLI.
+
+The **merge queue** is enabled on this repository as the org's queue pilot (opencharly/.github#405): an armed PR joins the queue and its required checks re-run against the current base, so it never goes BEHIND.
