@@ -15,11 +15,9 @@ template every other plugin follows.
 |---|---|
 | `verb:exampleprobe` | the `exampleprobe:` check verb — a deterministic pass echoing its `marker` |
 
-The plugin is **dual-placement**: its Go lives in the candy (an importable
-provider package plus a `cmd/serve` shim). It is compiled into charly when listed
-in `compiled_plugins:`, and served out-of-process over go-plugin gRPC by the shim
-when it is not. Placement is invisible above the provider registry — the verb
-dispatches identically either way.
+The plugin's Go lives in the candy as an importable provider package on the
+sdk/kit check-verb contract (`NewCheckVerb()` + `NewMeta()`), compiled into charly
+in-process when listed in `compiled_plugins:`.
 
 ## How to use it
 
@@ -40,9 +38,9 @@ Then author the verb in a plan:
 
 ## Layout
 
-- `candy/plugin-example/` — the plugin module: `plugin.go` (the provider +
-  `NewProvider()`/`NewMeta()`), `schema/exampleprobe.cue` (the self-contained
-  `#ExampleprobeInput`), `params/cue_types_gen.go`, `cmd/serve/main.go`.
+- `candy/plugin-example/` — the plugin module: `plugin.go` (the verb +
+  `NewCheckVerb()`/`NewMeta()`), `schema/exampleprobe.cue` (the self-contained
+  `#ExampleprobeInput`), `params/cue_types_gen.go`.
 - `charly.yml` — the root project manifest (`discover: candy`).
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 

@@ -1,58 +1,50 @@
-// Package exampleprobe is the importable form of charly's reference plugin candy:
-// it serves the `exampleprobe` check verb (a deterministic pass-with-marker probe)
-// + its self-contained CUE schema, usable in BOTH placements with zero authoring
-// change — COMPILED INTO charly in-process (charly imports this package and
-// registers NewProvider()/NewMeta() via plugins_generated.go) OR served
-// OUT-OF-PROCESS over go-plugin gRPC by the cmd/serve shim. The canonical
-// "a plugin is a candy" example, now with its Go relocated OUT of charly's module
-// into the candy itself (formerly charly/plugin/builtins/exampleprobe +
-// charly/plugin_example.go).
+// Package exampleprobe is the reference plugin candy: it serves the `exampleprobe` check
+// verb (a deterministic pass-with-marker probe) on the sdk/kit check-verb contract. It is
+// compiled INTO charly in-process (charly imports this package and registers
+// NewCheckVerb()/NewMeta() via plugins_generated.go).
 package exampleprobe
 
 import (
 	"context"
 	"embed"
-	"encoding/json"
 
 	"github.com/opencharly/plugin-example/candy/plugin-example/params"
 	"github.com/opencharly/sdk"
-	pb "github.com/opencharly/spec/proto"
+	"github.com/opencharly/sdk/kit"
+	"github.com/opencharly/spec/spec"
 )
 
 //go:embed schema/*.cue
 var schemaFS embed.FS
 
-// NewProvider returns the verb provider for in-proc registration or out-of-proc serving.
-func NewProvider() pb.ProviderServer { return &provider{} }
+// NewCheckVerb returns the exampleprobe verb as a kit.CheckVerbProvider for compiled-in
+// registration.
+func NewCheckVerb() kit.CheckVerbProvider { return verb{} }
 
-// NewMeta ships the plugin's capabilities + its self-contained CUE schema via
-// sdk.NewMeta → BuildCapabilities (compiled standalone, failing loudly if broken/empty).
-func NewMeta() pb.PluginMetaServer {
+// NewMeta advertises verb:exampleprobe (plugin_input #ExampleprobeInput) + the embedded CUE
+// schema, via sdk.NewMeta — the ONE meta a kit verb serves (charly's compiled-in
+// registerCompiledCheckVerb reads it via Describe); the verb is compiled-in only.
+func NewMeta() *sdk.Meta {
 	return sdk.NewMeta(
 		[]sdk.ProvidedCapability{{Class: "verb", Word: "exampleprobe", InputDef: "#ExampleprobeInput"}},
 		schemaFS)
 }
 
-type provider struct{ pb.UnimplementedProviderServer }
+type verb struct{}
 
-// Invoke handles the `exampleprobe` verb: a deterministic pass echoing
-// plugin_input.marker (so a bed asserts the value round-trips author -> provider ->
-// result). It decodes into the CUE-GENERATED params.ExampleprobeInput, never a
-// hand-parsed map.
-func (provider) Invoke(_ context.Context, req *pb.InvokeRequest) (*pb.InvokeReply, error) {
-	var in struct {
-		PluginInput params.ExampleprobeInput `json:"plugin_input"`
-	}
-	if len(req.GetParamsJson()) > 0 {
-		_ = json.Unmarshal(req.GetParamsJson(), &in)
-	}
-	marker := in.PluginInput.Marker
+func (verb) Reserved() string { return "exampleprobe" }
+
+// RunVerb handles the `exampleprobe` verb: a deterministic pass echoing plugin_input.marker
+// (so a bed asserts the value round-trips author -> provider -> result; an empty marker
+// falls back to "exampleprobe-ok"). It decodes into the CUE-GENERATED params.ExampleprobeInput,
+// never a hand-parsed map.
+func (verb) RunVerb(_ context.Context, _ kit.CheckContext, step *spec.Step) spec.CheckOutput {
+	var in params.ExampleprobeInput
+	fields, _ := step.Input.(map[string]any)
+	kit.DecodeInput(fields, &in)
+	marker := in.Marker
 	if marker == "" {
 		marker = "exampleprobe-ok"
 	}
-	j, err := json.Marshal(map[string]string{"status": "pass", "message": marker})
-	if err != nil {
-		return nil, err
-	}
-	return &pb.InvokeReply{ResultJson: j}, nil
+	return kit.Observe(marker)
 }
