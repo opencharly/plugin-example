@@ -2,14 +2,14 @@ plugin-example:
     candy:
         description: |-
             Reference plugin candy for the `exampleprobe` check verb (a deterministic
-            pass-with-marker probe). Its Go lives IN the candy (importable provider
-            package + cmd/serve shim) — COMPILED INTO charly when listed in charly.yml
-            `compiled_plugins:` (the default, registered in-process via
-            registerCompiledPlugin), and served OUT-OF-PROCESS over gRPC by the shim
-            when not. The canonical "a plugin is a candy" example — same
+            pass-with-marker probe). Its Go lives IN the candy as an importable provider
+            package (`NewCheckVerb()` + `NewMeta()` on the sdk/kit check-verb contract),
+            compiled into charly in-process when listed in charly.yml `compiled_plugins:`
+            or fetched and served out-of-process by `cmd/serve` through `transport.Main`
+            (sdk.CheckRow answers the check row from the validated #CheckInput with the
+            same RunVerb, D-PROTO-3). The canonical "a plugin is a candy" example — same
             authoring/discovery/validation/ADE as any candy, plus a `plugin:` block.
-            Companion of candy/plugin-example-external (now identical in shape; the
-            in-charly-module builtin form was retired).
+            Companion of candy/plugin-example-external.
         plugin:
             source: github.com/opencharly/plugin-example/candy/plugin-example
             providers:

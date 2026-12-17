@@ -1,13 +1,11 @@
-// Command serve is the OUT-OF-PROCESS entrypoint for the exampleprobe plugin: a thin
-// shim serving the importable provider over go-plugin gRPC. The SAME provider compiles
-// INTO charly in-process (charly imports the parent package + registers
-// NewProvider()/NewMeta() via plugins_generated.go); this binary is built + connected
-// only when the plugin is NOT in charly.yml compiled_plugins (the coexist path).
+// Command serve is the OUT-OF-PROCESS entrypoint for the exampleprobe verb plugin: a thin shim
+// serving the importable CharlyServer over go-plugin gRPC (the SAME server compiles INTO charly
+// in-process via plugins_generated.go, its default compiled-in placement).
 package main
 
 import (
 	exampleprobe "github.com/opencharly/plugin-example/candy/plugin-example"
-	"github.com/opencharly/sdk"
+	"github.com/opencharly/spec/transport"
 )
 
-func main() { sdk.Serve(exampleprobe.NewProvider(), exampleprobe.NewMeta()) }
+func main() { transport.Main(exampleprobe.NewServer(), exampleprobe.CLIMain) }

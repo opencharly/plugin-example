@@ -11,8 +11,10 @@ Canonical files:
 
 - `candy/plugin-example/charly.yml` — the `plugin-example:` candy entity
   (`plugin:` block, `plan:` check).
-- `candy/plugin-example/plugin.go` — the provider (`NewProvider()` +
-  `NewMeta()`).
+- `candy/plugin-example/plugin.go` — the check verb (`NewCheckVerb()`,
+  `NewMeta()`, `NewServer()` for the fetched placement).
+- `candy/plugin-example/cmd/serve/main.go` — the out-of-process entrypoint
+  (`transport.Main`).
 - `candy/plugin-example/schema/exampleprobe.cue` — the self-contained
   `#ExampleprobeInput`.
 - `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
@@ -43,8 +45,9 @@ Canonical files:
   `schema/exampleprobe.cue` **together** — the schema is the single source for
   the `params/` struct, so a field change not mirrored in the schema desyncs the
   generated types.
-- The plugin is **dual-placement** (compiled-in or served over go-plugin gRPC);
-  keep both paths working and do not describe it as one placement only.
+- The plugin is a kit check verb (`kit.CheckVerbProvider` via `NewCheckVerb()` +
+  `NewMeta()`); charly registers it in-process from `compiled_plugins:`, and
+  `cmd/serve` serves the same server out-of-process through `sdk.NewCheckRow`.
 
 ## Landing
 
