@@ -7,7 +7,6 @@ package exampleprobe
 
 import (
 	"context"
-	"embed"
 	"fmt"
 	"os"
 
@@ -18,21 +17,15 @@ import (
 	"github.com/opencharly/spec/spec"
 )
 
-//go:embed schema/*.cue
-var schemaFS embed.FS
-
 // NewCheckVerb returns the exampleprobe verb as a kit.CheckVerbProvider for compiled-in
 // registration.
 func NewCheckVerb() kit.CheckVerbProvider { return verb{} }
 
-// NewMeta advertises verb:exampleprobe (plugin_input #ExampleprobeInput) + the embedded CUE
-// schema, via sdk.NewMeta — the ONE meta a kit verb serves (charly's compiled-in
-// registerCompiledCheckVerb reads it via Describe; the fetched placement's Describe answers the
-// same capability over gRPC).
+// NewMeta is what the plugin says about itself: its module and the methods of its one key (D-PROTO-5).
 func NewMeta() *sdk.Meta {
-	return sdk.NewMeta(
-		[]sdk.ProvidedCapability{{Class: "verb", Word: "exampleprobe", InputDef: "#ExampleprobeInput"}},
-		schemaFS)
+	d := spec.DescribeOutput{Module: "github.com/opencharly/plugin-example/candy/plugin-example"}
+	d.Method.Verb = map[string][]spec.Word{"exampleprobe": {"check"}}
+	return sdk.NewMeta(d)
 }
 
 // server is the plugin's CharlyServer: sdk.Meta answers `describe`, sdk.CheckRow answers the

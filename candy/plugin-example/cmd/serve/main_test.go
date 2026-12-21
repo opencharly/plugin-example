@@ -1,88 +1,87 @@
 package main_test
 
-// main_test.go — the OUT-OF-PROCESS placement over the real transport: it builds this
-// command's binary, launches it the way the host does (go-plugin with the shared handshake)
-// and calls Describe and the method table's Check row over gRPC. It fails when cmd/serve
-// is absent, when NewServer() stops embedding sdk.Meta/sdk.CheckRow, or when the fetched
-// server stops answering the check row from the validated #CheckInput (D-PROTO-3).
+// main_test.go — the plugin as a process of its own: it builds this command, starts it as core does
+// (D-PROTO-2, one inherited descriptor), and calls `describe` and the `check` row over it.
 
 import (
 	"context"
 	"encoding/json"
+	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
-
-	plugin "github.com/hashicorp/go-plugin"
 
 	pb "github.com/opencharly/spec/proto"
 	"github.com/opencharly/spec/spec"
 	"github.com/opencharly/spec/transport"
 )
 
-func TestOutOfProcessServerAnswersDescribeAndCheck(t *testing.T) {
-	// Build the command under test (cmd/serve) into a temp dir.
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "plugin-example-serve")
-	build := exec.Command("go", "build", "-o", bin, ".")
-	build.Env = append(build.Environ(), "GOWORK=off")
-	if out, err := build.CombinedOutput(); err != nil {
+// startPlugin starts bin serving on one end of a socket pair and returns the connection of the other.
+func startPlugin(t *testing.T, bin string) *transport.Conn {
+	t.Helper()
+	fds, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatalf("socketpair: %v", err)
+	}
+	coreEnd, pluginEnd := os.NewFile(uintptr(fds[0]), "core"), os.NewFile(uintptr(fds[1]), "plugin")
+	conn, err := net.FileConn(coreEnd)
+	_ = coreEnd.Close()
+	if err != nil {
+		t.Fatalf("connect the core end: %v", err)
+	}
+	cmd := exec.Command(bin, "serve")
+	cmd.Env = []string{transport.PluginSocketEnv + "=3"}
+	cmd.ExtraFiles = []*os.File{pluginEnd}
+	cmd.Stderr = os.Stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start the plugin: %v", err)
+	}
+	_ = pluginEnd.Close()
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	plugin, err := transport.Connect(conn)
+	if err != nil {
+		t.Fatalf("connect to the plugin: %v", err)
+	}
+	t.Cleanup(func() { _ = plugin.Close() })
+	return plugin
+}
+
+func TestAStartedPluginAnswersDescribeAndCheck(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "plugin-example-serve")
+	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build cmd/serve: %v\n%s", err, out)
 	}
-
-	client := plugin.NewClient(&plugin.ClientConfig{
-		HandshakeConfig:  transport.Handshake,
-		Plugins:          transport.PluginMap(nil),
-		Cmd:              exec.Command(bin),
-		AllowedProtocols: []plugin.Protocol{plugin.ProtocolGRPC},
-		StartTimeout:     30 * time.Second,
-	})
-	defer client.Kill()
-	rpcClient, err := client.Client()
-	if err != nil {
-		t.Fatalf("connect to the out-of-process server: %v", err)
-	}
-	raw, err := rpcClient.Dispense(transport.DispenseKey)
-	if err != nil {
-		t.Fatalf("dispense %q: %v", transport.DispenseKey, err)
-	}
-	conn, ok := raw.(*transport.Conn)
-	if !ok {
-		t.Fatalf("dispensed %T, want *transport.Conn", raw)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	plugin := startPlugin(t, bin)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	caps, err := conn.Charly.Describe(ctx, &pb.Empty{})
+	described, err := plugin.Charly.Describe(ctx, &pb.Empty{})
 	if err != nil {
-		t.Fatalf("Describe over gRPC: %v", err)
+		t.Fatalf("describe: %v", err)
 	}
-	advertised := false
-	for _, c := range caps.GetProvided() {
-		if c.GetClass() == "verb" && c.GetWord() == "exampleprobe" && c.GetInputDef() == "#ExampleprobeInput" {
-			advertised = true
-		}
-	}
-	if !advertised {
-		t.Fatal("Describe over gRPC does not advertise verb:exampleprobe with #ExampleprobeInput")
+	const want = `{"module":"github.com/opencharly/plugin-example/candy/plugin-example","method":{"verb":{"exampleprobe":["check"]}}}`
+	if got := string(described.GetDescribe()); got != want {
+		t.Fatalf("describe answered %s, want %s", got, want)
 	}
 
-	wire := []byte(`{"config":{"marker":"grpc-marker"},"venue":{"shell":{},"access":["exec","forward"]},"phase":"deployment"}`)
+	wire := []byte(`{"config":{"marker":"wire-marker"},"venue":{"shell":{},"access":["exec","forward"]},"phase":"deployment"}`)
 	header := []byte(`{"call_id":"call-1","key":"verb:exampleprobe","project":"sha256:` + strings.Repeat("a", 64) + `","deadline":"60s"}`)
-	out, err := conn.Charly.Check(ctx, &pb.CheckInput{Check: wire, HeaderJson: header})
+	out, err := plugin.Charly.Check(ctx, &pb.CheckInput{Check: wire, HeaderJson: header})
 	if err != nil {
-		t.Fatalf("Check over gRPC: %v", err)
+		t.Fatalf("check: %v", err)
 	}
 	if len(out.GetErrorJson()) != 0 {
-		t.Fatalf("Check #Error reply over gRPC: %s", out.GetErrorJson())
+		t.Fatalf("check answered an error: %s", out.GetErrorJson())
 	}
 	var verdict spec.CheckOutput
 	if err := json.Unmarshal(out.GetCheck(), &verdict); err != nil {
-		t.Fatalf("decode check output: %v", err)
+		t.Fatalf("decode the check output: %v", err)
 	}
-	if verdict.ExitStatus != 0 || verdict.Stdout != "grpc-marker" {
-		t.Fatalf("check output over gRPC = %+v, want exit 0 and stdout grpc-marker", verdict)
+	if verdict.ExitStatus != 0 || verdict.Stdout != "wire-marker" {
+		t.Fatalf("check output = %+v, want exit 0 and stdout wire-marker", verdict)
 	}
 }

@@ -1,10 +1,10 @@
 package exampleprobe
 
-// schema_compose_test.go — the control the served schema needs: it composes through the
-// module-aware compose the host and the params generator use, and its gate def enforces the
-// input rule (a non-empty marker).
+// schema_compose_test.go — the plugin's CUE module composes the way core and the params generator
+// compose it, and its input definition refuses an empty marker.
 
 import (
+	"os"
 	"testing"
 
 	"cuelang.org/go/cue"
@@ -13,11 +13,11 @@ import (
 	"github.com/opencharly/spec/schemacompose"
 )
 
-func TestServedSchemaComposesAndEnforcesItsGate(t *testing.T) {
+func TestSchemaComposesAndRefusesAnEmptyMarker(t *testing.T) {
 	ctx := cuecontext.New()
-	schema, err := schemacompose.ServedSchema(ctx, schemaFS, "schema")
+	schema, err := schemacompose.ServedSchema(ctx, os.DirFS("."), "schema")
 	if err != nil {
-		t.Fatalf("compose the served schema: %v", err)
+		t.Fatalf("compose the schema: %v", err)
 	}
 	def := schema.LookupPath(cue.ParsePath("#ExampleprobeInput"))
 	if err := def.Err(); err != nil {

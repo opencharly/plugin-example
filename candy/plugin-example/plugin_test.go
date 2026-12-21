@@ -62,20 +62,14 @@ func TestNewServerServesTheCheckRow(t *testing.T) {
 	}
 }
 
-// TestNewServerDescribeAdvertisesTheVerb — the fetched placement's Describe advertises the same
-// capability the compiled-in NewMeta does.
-func TestNewServerDescribeAdvertisesTheVerb(t *testing.T) {
-	caps, err := NewServer().Describe(context.Background(), &pb.Empty{})
+// TestNewServerDescribesTheVerb — the plugin names its module and the one method of its one key.
+func TestNewServerDescribesTheVerb(t *testing.T) {
+	out, err := NewServer().Describe(context.Background(), &pb.Empty{})
 	if err != nil {
 		t.Fatalf("Describe: %v", err)
 	}
-	for _, c := range caps.GetProvided() {
-		if c.GetClass() == "verb" && c.GetWord() == "exampleprobe" {
-			if c.GetInputDef() != "#ExampleprobeInput" {
-				t.Fatalf("InputDef = %q, want #ExampleprobeInput", c.GetInputDef())
-			}
-			return
-		}
+	const want = `{"module":"github.com/opencharly/plugin-example/candy/plugin-example","method":{"verb":{"exampleprobe":["check"]}}}`
+	if got := string(out.GetDescribe()); got != want {
+		t.Fatalf("describe answered %s, want %s", got, want)
 	}
-	t.Fatal("Describe does not advertise verb:exampleprobe")
 }
